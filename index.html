@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Training vs. Inference Sorting Game</title>
+    <style>
+        body { font-family: 'Segoe UI', sans-serif; background: #f4f4f9; display: flex; flex-direction: column; align-items: center; padding: 20px; }
+        h1 { color: #333; margin-bottom: 10px; text-align: center; }
+        p.instructions { color: #555; text-align: center; max-width: 700px; }
+
+        /* Layout */
+        .game-container { display: flex; gap: 20px; max-width: 1000px; width: 100%; flex-wrap: wrap; margin-top: 20px;}
+        .source-column { flex: 1; min-width: 250px; }
+        .target-column { flex: 2; display: flex; gap: 10px; min-width: 400px; }
+
+        /* Draggable Cards */
+        .card {
+            background: white; padding: 15px; margin-bottom: 10px; border-radius: 8px;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.1); cursor: grab; border-left: 5px solid #007bff;
+            transition: all 0.2s;
+        }
+        .card:active { cursor: grabbing; transform: scale(1.02); }
+        .card.correct { border-left-color: #28a745; background-color: #e6ffea; }
+        .card.wrong { border-left-color: #dc3545; animation: shake 0.5s; }
+
+        /* Drop Zones */
+        .zone {
+            flex: 1; background: #e9ecef; border: 2px dashed #adb5bd; border-radius: 10px;
+            padding: 10px; min-height: 450px; display: flex; flex-direction: column; align-items: center;
+        }
+        .zone h3 { margin-top: 0; color: #495057; text-align: center; }
+        .zone.drag-over { background: #dbe4ff; border-color: #007bff; }
+
+        /* Feedback Text */
+        .justification { font-size: 0.85em; color: #555; margin-top: 5px; display: none; font-style: italic;}
+
+        /* Score / Progress */
+        .scoreboard {
+            font-size: 1.1em; color: #333; margin-bottom: 10px; font-weight: bold;
+        }
+
+        /* Reset Button */
+        .reset-btn {
+            background-color: #6c757d; color: white; border: none; padding: 10px 20px;
+            border-radius: 5px; cursor: pointer; font-size: 16px; transition: background 0.3s;
+            margin-bottom: 10px;
+        }
+        .reset-btn:hover { background-color: #5a6268; }
+
+        /* Completion Banner */
+        .completion-banner {
+            display: none; background: #28a745; color: white; padding: 15px 25px;
+            border-radius: 8px; margin-top: 20px; font-size: 1.2em; text-align: center;
+        }
+
+        @keyframes shake {
+            0% { transform: translateX(0); } 25% { transform: translateX(-5px); }
+            50% { transform: translateX(5px); } 100% { transform: translateX(0); }
+        }
+    </style>
+</head>
+<body>
+
+    <h1>Practical Activity - Training vs. Inference: Sort the Scenario</h1>
+    <p class="instructions">Drag each scenario on the left to the correct stage on the right: is the AI system <strong>Training</strong> (learning from data) or performing <strong>Inference</strong> (using what it already learned)?</p>
+
+    <div class="scoreboard" id="scoreboard">Correct: 0 / 0</div>
+    <button class="reset-btn" onclick="resetGame()">&#x21bb; Reset Game</button>
+
+    <div class="game-container">
+        <div class="source-column" id="source">
+            </div>
+
+        <div class="target-column">
+            <div class="zone" id="training" ondrop="drop(event)" ondragover="allowDrop(event)">
+                <h3>Training<br><small>(Learning from Data)</small></h3>
+            </div>
+            <div class="zone" id="inference" ondrop="drop(event)" ondragover="allowDrop(event)">
+                <h3>Inference<br><small>(Using the Model)</small></h3>
+            </div>
+        </div>
+    </div>
+
+    <div class="completion-banner" id="completionBanner">
+        🎉 Great job! You've correctly sorted all the scenarios!
+    </div>
+
+    <script>
+        const scenarios = [
+            { id: 1, text: "A model learns from thousands of labeled images", type: "training", justification: "Correct! The model is being fed labeled data to adjust its internal parameters." },
+            { id: 2, text: "A trained model classifies a new image", type: "inference", justification: "Correct! The model applies what it already learned to a new, unseen input." },
+            { id: 3, text: "A chatbot responds to a user message", type: "inference", justification: "Correct! The chatbot uses its already-trained knowledge to generate a response." },
+            { id: 4, text: "A model adjusts weights after an error", type: "training", justification: "Correct! Adjusting weights to reduce error is the core of the training process." },
+            { id: 5, text: "A spam filter checks one new incoming email", type: "inference", justification: "Correct! Checking a single new email is applying the model, not learning." },
+            { id: 6, text: "A model reviews past predictions and updates its weights to reduce loss", type: "training", justification: "Correct! Updating weights to reduce loss is a defining step of training." },
+            { id: 7, text: "A voice assistant transcribes a sentence you just spoke", type: "inference", justification: "Correct! Transcribing new speech in real time is inference." },
+            { id: 8, text: "A recommendation system is fed years of purchase history to learn patterns", type: "training", justification: "Correct! Learning patterns from historical data is training." },
+            { id: 9, text: "A self-driving car's model decides to brake for a pedestrian it just detected", type: "inference", justification: "Correct! The model is making a real-time decision using what it already learned." },
+            { id: 10, text: "Engineers run a dataset through a neural network repeatedly over many epochs to lower error", type: "training", justification: "Correct! Running many epochs to lower error is the training loop." }
+        ];
+
+        const sourceDiv = document.getElementById('source');
+        const scoreboard = document.getElementById('scoreboard');
+        const completionBanner = document.getElementById('completionBanner');
+        let correctCount = 0;
+        let totalCount = 0;
+
+        // Initial Load
+        initGame();
+
+        function initGame() {
+            correctCount = 0;
+            totalCount = scenarios.length;
+            updateScoreboard();
+            completionBanner.style.display = 'none';
+
+            // Shuffle so cards appear in different order every time
+            scenarios.sort(() => Math.random() - 0.5);
+
+            scenarios.forEach(item => {
+                let card = document.createElement('div');
+                card.className = 'card';
+                card.draggable = true;
+                card.id = 'card-' + item.id;
+                card.setAttribute('data-type', item.type);
+                card.setAttribute('data-solved', 'false');
+                card.innerHTML = `<strong>${item.text}</strong><div class='justification'>${item.justification}</div>`;
+
+                card.addEventListener('dragstart', drag);
+                sourceDiv.appendChild(card);
+            });
+        }
+
+        function resetGame() {
+            document.querySelectorAll('.card').forEach(e => e.remove());
+            initGame();
+        }
+
+        function updateScoreboard() {
+            scoreboard.textContent = `Correct: ${correctCount} / ${totalCount}`;
+        }
+
+        // Drag & Drop Logic
+        function allowDrop(ev) { ev.preventDefault(); ev.currentTarget.classList.add('drag-over'); }
+
+        document.querySelectorAll('.zone').forEach(zone => {
+            zone.addEventListener('dragleave', () => zone.classList.remove('drag-over'));
+        });
+
+        function drag(ev) {
+            ev.dataTransfer.setData("text", ev.target.id);
+        }
+
+        function drop(ev) {
+            ev.preventDefault();
+            ev.currentTarget.classList.remove('drag-over');
+
+            var data = ev.dataTransfer.getData("text");
+            var card = document.getElementById(data);
+            var dropZoneID = ev.currentTarget.id;
+            var cardType = card.getAttribute('data-type');
+            var alreadySolved = card.getAttribute('data-solved') === 'true';
+
+            if (cardType === dropZoneID) {
+                ev.currentTarget.appendChild(card);
+                card.classList.add('correct');
+                card.classList.remove('wrong');
+                card.draggable = false;
+                card.querySelector('.justification').style.display = 'block';
+
+                if (!alreadySolved) {
+                    card.setAttribute('data-solved', 'true');
+                    correctCount++;
+                    updateScoreboard();
+                    if (correctCount === totalCount) {
+                        completionBanner.style.display = 'block';
+                    }
+                }
+            } else {
+                card.classList.add('wrong');
+                setTimeout(() => card.classList.remove('wrong'), 500);
+            }
+        }
+    </script>
+</body>
+</html>
